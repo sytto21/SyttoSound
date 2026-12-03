@@ -2,7 +2,7 @@ package com.sytto.soundremote.ir
 
 /**
  * Trama infrarroja lista para transmitir por ConsumerIrManager.
- * @property frequencyHz Frecuencia portadora en Hz (ej. 37000 para Panasonic Kaseikyo, 38000 para NEC/9012).
+ * @property frequencyHz Frecuencia portadora en Hz (36000 RC5/RC6, 37000 Kaseikyo, 38000 NEC/TC9012).
  * @property pattern Alternancia de duraciones [marca, espacio, marca, ...] en microsegundos.
  */
 data class IrFrame(
@@ -20,18 +20,18 @@ data class IrFrame(
 
 /**
  * Codificadores puros de protocolos IR en microsegundos (100% testeables sin Android).
- * Incluye todos los protocolos soportados por barras Panasonic y chips Actions ATS281x:
- * - Panasonic Kaseikyo 48-bit (con repetición opcional de trama)
- * - NEC estándar 32-bit y NEC extendido (16-bit address)
- * - TC9012 / 9012 (38 kHz, header 4500/4500 us)
- * - Decodificador Pronto Hex
+ * Cubre los 4 protocolos hardware del chip Actions ATS281x + Panasonic Kaseikyo + Pronto Hex:
+ * - NEC estándar 32-bit y NEC extendido 16-bit (38 kHz)
+ * - TC9012 / 9012 (38 kHz)
+ * - RC5 (36 kHz, Manchester)
+ * - RC6 Modo 0 (36 kHz, Manchester)
+ * - Panasonic Kaseikyo 48-bit (37 kHz, doble trama)
+ * - Pronto Hex
  */
 object IrPatterns {
 
     /**
-     * Protocolo Panasonic / Kaseikyo 48-bit (37 kHz o 38 kHz, T = 432 us, LSB-first):
-     * Header 8T/4T (3456/1728 us), bit 0 = 432/432 us, bit 1 = 432/1296 us, cierre 432 us.
-     * Por defecto emite 2 tramas separadas por 74736 us (173T), como los mandos físicos Panasonic.
+     * Protocolo Panasonic / Kaseikyo 48-bit (37 kHz o 38 kHz, T = 432 us, LSB-first).
      */
     fun encodePanasonicKaseikyo(
         device: Int,
@@ -78,9 +78,7 @@ object IrPatterns {
     }
 
     /**
-     * Protocolo NEC estándar 32-bit o NEC extendido (38 kHz, LSB-first):
-     * Header 9000/4500 us, bit 0 = 562/562 us, bit 1 = 562/1687 us, cierre 562 us.
-     * Si extendedAddress es null, el segundo byte es ~address (NEC clásico).
+     * Protocolo NEC estándar 32-bit o NEC extendido (38 kHz, LSB-first).
      */
     fun encodeStandardNec(
         address: Int,
@@ -108,9 +106,7 @@ object IrPatterns {
     }
 
     /**
-     * Protocolo TC9012 / 9012 (38 kHz, LSB-first, soportado nativamente por chips Actions ATS281x):
-     * Header 4500/4500 us, bit 0 = 560/560 us, bit 1 = 560/1690 us, cierre 560 us.
-     * Bytes: [address, address2 (por defecto igual a address), command, ~command].
+     * Protocolo TC9012 / 9012 (38 kHz, LSB-first, header 4500/4500 us).
      */
     fun encodeTc9012(
         address: Int,
@@ -138,8 +134,88 @@ object IrPatterns {
     }
 
     /**
+     * Protocolo Philips RC5 (36 kHz, T = 889 us, codificación Manchester bi-fase, 14 bits MSB-first):
+     * - Bit 1 = espacio(889) + marca(889)
+     * - Bit 0 = marca(889) + espacio(889)
+     * - Soporta comandos 0..127 (RC5 extendido usando bit de campo S2 invertido).
+     */
+    fun encodeRc5(
+        address: Int,
+        command: Int,
+        toggle: Boolean = false
+    ): IrFrame {
+        val addr = address and 0x1F
+        val cmd = command and 0x7F
+        val fieldBit = if (cmd >= 64) 0 else 1
+        val toggleBit = if (toggle) 1 else 0
+        val cmd6 = cmd and 0x3F
+
+        val bits = IntArray(14)
+        bits[0] = 1 // S1
+        bits[1] = fieldBit // S2
+        bits[2] = toggleBit
+        for (i in 0..4) bits[3 + i] = (addr shr (4 - i)) and 1
+        for (i in 0..5) bits[8 + i] = (cmd6 shr (5 - i)) and 1
+
+        val builder = PulseBuilder()
+        for (bit in bits) {
+            if (bit == 1) {
+                builder.add(isMark = false, durationUs = 889)
+                builder.add(isMark = true, durationUs = 889)
+            } else {
+                builder.add(isMark = true, durationUs = 889)
+                builder.add(isMark = false, durationUs = 889)
+            }
+        }
+        return IrFrame(frequencyHz = 36000, pattern = builder.build())
+    }
+
+    /**
+     * Protocolo Philips RC6 Modo 0 (36 kHz, T = 444 us, codificación Manchester bi-fase):
+     * - Leader: marca 2666 us (6T) + espacio 889 us (2T)
+     * - Start bit (1), 3 bits de modo (000), Trailer bit doble (2T+2T), 8 bits dirección, 8 bits comando.
+     * - En RC6: Bit 1 = marca + espacio, Bit 0 = espacio + marca.
+     */
+    fun encodeRc6(
+        address: Int,
+        command: Int,
+        toggle: Boolean = false
+    ): IrFrame {
+        val addr = address and 0xFF
+        val cmd = command and 0xFF
+        val builder = PulseBuilder()
+        // Leader 6T mark, 2T space
+        builder.add(isMark = true, durationUs = 2666)
+        builder.add(isMark = false, durationUs = 889)
+
+        fun appendRc6Bit(bit: Int, unitUs: Int = 444) {
+            if (bit == 1) {
+                builder.add(isMark = true, durationUs = unitUs)
+                builder.add(isMark = false, durationUs = unitUs)
+            } else {
+                builder.add(isMark = false, durationUs = unitUs)
+                builder.add(isMark = true, durationUs = unitUs)
+            }
+        }
+
+        // Start bit = 1
+        appendRc6Bit(1)
+        // Mode 0 = 0, 0, 0
+        appendRc6Bit(0)
+        appendRc6Bit(0)
+        appendRc6Bit(0)
+        // Trailer bit (doble ancho: 889 us por semiciclo)
+        appendRc6Bit(if (toggle) 1 else 0, unitUs = 889)
+        // 8-bit address (MSB first)
+        for (i in 7 downTo 0) appendRc6Bit((addr shr i) and 1)
+        // 8-bit command (MSB first)
+        for (i in 7 downTo 0) appendRc6Bit((cmd shr i) and 1)
+
+        return IrFrame(frequencyHz = 36000, pattern = builder.build())
+    }
+
+    /**
      * Decodifica una cadena Pronto Hex estándar (formato 0000 FREQ SEQ1 SEQ2 ...) a IrFrame en microsegundos.
-     * Devuelve null si el formato no es válido.
      */
     fun parseProntoHex(prontoHex: String): IrFrame? {
         val tokens = prontoHex
@@ -172,5 +248,33 @@ object IrPatterns {
             (cycles * periodUs).toInt().coerceAtLeast(1)
         }
         return IrFrame(frequencyHz = frequencyHz, pattern = pattern)
+    }
+
+    /**
+     * Fusiona pulsos consecutivos del mismo estado (marca+marca o espacio+espacio),
+     * descartando cualquier espacio inicial porque ConsumerIrManager siempre inicia en marca.
+     */
+    private class PulseBuilder {
+        private val durations = ArrayList<Int>(48)
+        private var lastWasMark: Boolean? = null
+
+        fun add(isMark: Boolean, durationUs: Int) {
+            if (durations.isEmpty() && !isMark) return
+            if (lastWasMark == isMark && durations.isNotEmpty()) {
+                durations[durations.lastIndex] = durations.last() + durationUs
+            } else {
+                durations.add(durationUs)
+                lastWasMark = isMark
+            }
+        }
+
+        fun build(): IntArray {
+            // ConsumerIrManager acepta longitud impar o par, pero asegurar fin limpio sin espacio extra innecesario
+            if (durations.size > 1 && lastWasMark == false) {
+                // Mantener espacio final pequeño solo si hace falta o dejarlo; en Android par/impar funciona,
+                // preferimos terminar en marca o conservar el par completo.
+            }
+            return durations.toIntArray()
+        }
     }
 }

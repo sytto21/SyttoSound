@@ -6,11 +6,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -25,7 +23,6 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -44,8 +41,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sytto.soundremote.engine.RemoteEngine
-import com.sytto.soundremote.ir.IrAddressTarget
-import com.sytto.soundremote.ir.IrProtocolKind
+import com.sytto.soundremote.ir.IrScanMode
 import com.sytto.soundremote.ir.IrScannerCatalog
 import com.sytto.soundremote.ir.PanasonicSoundbarProfiles
 import com.sytto.soundremote.ir.SoundbarCommand
@@ -62,10 +58,8 @@ private enum class CalibTab(val title: String) {
 }
 
 /**
- * Calibrador y Buscador Automático IR para Panasonic SC-HTB100:
- * 1) Buscador automático (escanea NEC, NECext, TC9012 y Panasonic Kaseikyo hasta que la barra reaccione)
- * 2) Mapeador de teclas 0x00..0xFF para la dirección encontrada (con guardado persistente y copiar resumen)
- * 3) Perfiles predefinidos + Pronto Hex manual
+ * Calibrador y Buscador Automático IR multiprotocolo para Panasonic SC-HTB100 (Actions ATS281x):
+ * Cubre RC5, RC6, TC9012, NEC, NEC extendido y Panasonic Kaseikyo.
  */
 @Composable
 fun IrCalibrationDialog(
@@ -78,28 +72,25 @@ fun IrCalibrationDialog(
 ) {
     val clipboard = LocalClipboardManager.current
     var activeTab by remember { mutableStateOf(CalibTab.SCANNER) }
+    var scanMode by remember { mutableStateOf(IrScanMode.RC5_ALL) }
     var statusMsg by remember {
         mutableStateOf(
             if (hasIr) {
-                "IMPORTANTE (POCO F8 Pro): el emisor IR está en el módulo de cámara trasero (aro del flash), NO arriba. Apunta la parte trasera a la barra y pulsa INICIAR ESCÁNER."
+                "Apunta el aro del flash trasero del POCO F8 Pro hacia la barra encendida. Empieza por RC5 (25s), luego RC6, OEM, 9012 y NEC."
             } else {
                 "Este teléfono no dispone de emisor IR."
             }
         )
     }
 
-    // --- Estado del Buscador Automático ---
-    var useFullNecScan by remember { mutableStateOf(false) }
-    val scanTargets = remember(useFullNecScan) {
-        if (useFullNecScan) IrScannerCatalog.allStandardNecTargets() else IrScannerCatalog.priorityTargets
-    }
+    val scanTargets = remember(scanMode) { IrScannerCatalog.targetsFor(scanMode) }
     var scanRunning by remember { mutableStateOf(false) }
     var scanTargetIdx by remember { mutableIntStateOf(0) }
-    var scanCmdByte by remember { mutableIntStateOf(0x00) }
-    var lastHitTarget by remember { mutableStateOf(IrScannerCatalog.priorityTargets.first()) }
+    var scanCmdByte by remember { mutableIntStateOf(0x0C) }
+    var lastHitTarget by remember { mutableStateOf(scanTargets.first()) }
 
-    // Bucle de escaneo automático de direcciones (emite ráfaga de comandos Power/Mute por cada dirección)
-    LaunchedEffect(scanRunning, useFullNecScan) {
+    // Bucle de escaneo con separación anti-rebote (180 ms) para receptores Actions ATS281x
+    LaunchedEffect(scanRunning, scanMode) {
         if (!scanRunning || !hasIr) return@LaunchedEffect
         val targets = scanTargets
         var idx = scanTargetIdx.coerceIn(0, (targets.size - 1).coerceAtLeast(0))
@@ -107,7 +98,7 @@ fun IrCalibrationDialog(
             val target = targets[idx]
             scanTargetIdx = idx
             lastHitTarget = target
-            val probes = IrScannerCatalog.probeCommandsFor(target)
+            val probes = IrScannerCatalog.probeCommandsFor(scanMode, target)
             for (cmd in probes) {
                 if (!scanRunning) break
                 scanCmdByte = cmd
@@ -115,19 +106,19 @@ fun IrCalibrationDialog(
                 withContext(Dispatchers.IO) {
                     RemoteEngine.transmitSpecNow(spec)
                 }
-                delay(125L)
+                delay(180L)
             }
             if (!scanRunning) break
-            delay(220L)
+            delay(200L)
             idx++
         }
         if (scanRunning) {
             scanRunning = false
-            statusMsg = "Escaneo finalizado. Si no reaccionó, prueba el Barrido Completo NEC 0x00..0xFF."
+            statusMsg = "Fin de ${scanMode.shortTitle}. Prueba el siguiente protocolo arriba."
         }
     }
 
-    // --- Estado del Mapeador de teclas (0x00..0xFF) ---
+    // --- Estado del Mapeador de teclas ---
     var mapTarget by remember { mutableStateOf(lastHitTarget) }
     var mapCmdByte by remember { mutableIntStateOf(0x00) }
     var mapAutoRunning by remember { mutableStateOf(false) }
@@ -135,8 +126,9 @@ fun IrCalibrationDialog(
 
     LaunchedEffect(mapAutoRunning, mapTarget) {
         if (!mapAutoRunning || !hasIr) return@LaunchedEffect
-        var c = mapCmdByte.coerceIn(0, 0xFF)
-        while (mapAutoRunning && c <= 0xFF) {
+        val maxByte = mapTarget.maxCommandByte
+        var c = mapCmdByte.coerceIn(0, maxByte)
+        while (mapAutoRunning && c <= maxByte) {
             mapCmdByte = c
             val spec = mapTarget.specForCommand(c)
             withContext(Dispatchers.IO) {
@@ -166,7 +158,7 @@ fun IrCalibrationDialog(
         title = {
             Column {
                 Text(
-                    text = "Buscador y Calibrador IR",
+                    text = "Buscador IR Multiprotocolo",
                     fontWeight = FontWeight.Bold,
                     fontSize = 18.sp
                 )
@@ -184,7 +176,7 @@ fun IrCalibrationDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // Pestañas del calibrador
+                // Pestañas principales
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -197,6 +189,7 @@ fun IrCalibrationDialog(
                                 mapAutoRunning = false
                                 if (tab == CalibTab.MAPPER) {
                                     mapTarget = lastHitTarget
+                                    mapCmdByte = scanCmdByte.coerceIn(0, mapTarget.maxCommandByte)
                                 }
                                 activeTab = tab
                             },
@@ -219,7 +212,6 @@ fun IrCalibrationDialog(
                     }
                 }
 
-                // Mensaje de estado
                 Text(
                     text = statusMsg,
                     color = SyttoColors.GoldMetallic,
@@ -228,46 +220,66 @@ fun IrCalibrationDialog(
 
                 when (activeTab) {
                     CalibTab.SCANNER -> {
-                        // Selector Rápido vs Barrido Completo NEC 0x00..0xFF
+                        // Selector de los 5 modos de protocolo (fila 1: RC5, RC6, OEM; fila 2: 9012, NEC)
+                        val row1 = listOf(IrScanMode.RC5_ALL, IrScanMode.RC6_AUDIO, IrScanMode.OEM_DEEP)
+                        val row2 = listOf(IrScanMode.TC9012_ALL, IrScanMode.NEC_ALL_DEEP)
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            row1.forEach { mode ->
+                                val selected = mode == scanMode
+                                OutlinedButton(
+                                    onClick = {
+                                        scanRunning = false
+                                        scanMode = mode
+                                        scanTargetIdx = 0
+                                        statusMsg = mode.description
+                                    },
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (selected) SyttoColors.GoldBright else SyttoColors.PurpleMuted
+                                    ),
+                                    colors = ButtonDefaults.outlinedButtonColors(
+                                        containerColor = if (selected) SyttoColors.GoldSurface else Color.Transparent,
+                                        contentColor = if (selected) SyttoColors.GoldBright else SyttoColors.TextSecondary
+                                    ),
+                                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(36.dp)
+                                ) { Text(mode.shortTitle, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+                            }
+                        }
+
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            OutlinedButton(
-                                onClick = {
-                                    scanRunning = false
-                                    useFullNecScan = false
-                                    scanTargetIdx = 0
-                                    statusMsg = "Modo Rápido: 56 direcciones OEM (Actions/NEC/9012/Panasonic)."
-                                },
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (!useFullNecScan) SyttoColors.GoldBright else SyttoColors.PurpleMuted
-                                ),
-                                colors = ButtonDefaults.outlinedButtonColors(
-                                    contentColor = if (!useFullNecScan) SyttoColors.GoldBright else SyttoColors.TextSecondary
-                                ),
-                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
-                                modifier = Modifier.weight(1f)
-                            ) { Text("Rápido (56)", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
-
-                            OutlinedButton(
-                                onClick = {
-                                    scanRunning = false
-                                    useFullNecScan = true
-                                    scanTargetIdx = 0
-                                    statusMsg = "Barrido completo NEC: 256 direcciones (0x00 a 0xFF)."
-                                },
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (useFullNecScan) SyttoColors.GoldBright else SyttoColors.PurpleMuted
-                                ),
-                                colors = ButtonDefaults.outlinedButtonColors(
-                                    contentColor = if (useFullNecScan) SyttoColors.GoldBright else SyttoColors.TextSecondary
-                                ),
-                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
-                                modifier = Modifier.weight(1f)
-                            ) { Text("NEC Completo (256)", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                            row2.forEach { mode ->
+                                val selected = mode == scanMode
+                                OutlinedButton(
+                                    onClick = {
+                                        scanRunning = false
+                                        scanMode = mode
+                                        scanTargetIdx = 0
+                                        statusMsg = mode.description
+                                    },
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (selected) SyttoColors.GoldBright else SyttoColors.PurpleMuted
+                                    ),
+                                    colors = ButtonDefaults.outlinedButtonColors(
+                                        containerColor = if (selected) SyttoColors.GoldSurface else Color.Transparent,
+                                        contentColor = if (selected) SyttoColors.GoldBright else SyttoColors.TextSecondary
+                                    ),
+                                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(36.dp)
+                                ) { Text(mode.shortTitle, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+                            }
                         }
 
                         // Tarjeta en vivo del código que se está probando
@@ -286,7 +298,7 @@ fun IrCalibrationDialog(
                                 Text(
                                     text = "${scanTargetIdx + 1} / ${scanTargets.size} · ${currentTarget.label}",
                                     color = SyttoColors.GoldBright,
-                                    fontSize = 15.sp,
+                                    fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold,
                                     textAlign = TextAlign.Center
                                 )
@@ -312,11 +324,11 @@ fun IrCalibrationDialog(
                                 if (scanRunning) {
                                     scanRunning = false
                                     lastHitTarget = scanTargets.getOrElse(scanTargetIdx) { scanTargets.first() }
-                                    statusMsg = "Pausado en ${lastHitTarget.label}. Usa ◀ / Probar para confirmar y pulsa «Mapear teclas»."
+                                    statusMsg = "Pausado en ${lastHitTarget.label}. Usa ◀ / Reenviar y pulsa «Mapear teclas»."
                                 } else {
                                     if (scanTargetIdx >= scanTargets.size - 1) scanTargetIdx = 0
                                     scanRunning = true
-                                    statusMsg = "Escaneando... En cuanto la barra parpadee o se apague, pulsa ¡REACCIONÓ! PARAR."
+                                    statusMsg = "Escaneando ${scanMode.shortTitle}... En cuanto la barra parpadee o cambie el LED, pulsa PARAR."
                                 }
                             },
                             shape = RoundedCornerShape(16.dp),
@@ -327,16 +339,16 @@ fun IrCalibrationDialog(
                             border = BorderStroke(1.5.dp, SyttoColors.GoldBright),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(52.dp)
+                                .height(50.dp)
                         ) {
                             Text(
-                                text = if (scanRunning) "⏹ ¡REACCIONÓ! PARAR" else "▶ INICIAR ESCÁNER AUTOMÁTICO",
-                                fontSize = 14.sp,
+                                text = if (scanRunning) "⏹ ¡REACCIONÓ! PARAR" else "▶ INICIAR ESCÁNER (${scanMode.shortTitle})",
+                                fontSize = 13.sp,
                                 fontWeight = FontWeight.ExtraBold
                             )
                         }
 
-                        // Paso manual fino (retroceder 1-2 pasos si reaccionó justo antes de parar)
+                        // Paso manual fino
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -347,7 +359,7 @@ fun IrCalibrationDialog(
                                     scanTargetIdx = (scanTargetIdx - 1).coerceAtLeast(0)
                                     val t = scanTargets[scanTargetIdx]
                                     lastHitTarget = t
-                                    val probe = IrScannerCatalog.probeCommandsFor(t).first()
+                                    val probe = IrScannerCatalog.probeCommandsFor(scanMode, t).first()
                                     scanCmdByte = probe
                                     RemoteEngine.transmitSpecAsync(t.specForCommand(probe))
                                     statusMsg = "Probando ${t.label} (cmd 0x%02X)".format(probe)
@@ -374,7 +386,7 @@ fun IrCalibrationDialog(
                                     scanTargetIdx = (scanTargetIdx + 1).coerceAtMost(scanTargets.size - 1)
                                     val t = scanTargets[scanTargetIdx]
                                     lastHitTarget = t
-                                    val probe = IrScannerCatalog.probeCommandsFor(t).first()
+                                    val probe = IrScannerCatalog.probeCommandsFor(scanMode, t).first()
                                     scanCmdByte = probe
                                     RemoteEngine.transmitSpecAsync(t.specForCommand(probe))
                                     statusMsg = "Probando ${t.label} (cmd 0x%02X)".format(probe)
@@ -384,14 +396,13 @@ fun IrCalibrationDialog(
                             ) { Text("Siguiente ▶", fontSize = 11.sp) }
                         }
 
-                        // Ir al mapeador con la dirección seleccionada
                         Button(
                             enabled = hasIr && !scanRunning,
                             onClick = {
                                 mapTarget = scanTargets.getOrElse(scanTargetIdx) { scanTargets.first() }
-                                mapCmdByte = scanCmdByte
+                                mapCmdByte = scanCmdByte.coerceIn(0, mapTarget.maxCommandByte)
                                 activeTab = CalibTab.MAPPER
-                                statusMsg = "Mapeador listo para ${mapTarget.label}. Barre 0x00..0xFF y asigna cada botón."
+                                statusMsg = "Mapeador listo para ${mapTarget.label}."
                             },
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = SyttoColors.GoldSurface,
@@ -405,22 +416,21 @@ fun IrCalibrationDialog(
 
                         HorizontalDivider(color = SyttoColors.PurpleMuted.copy(alpha = 0.45f))
 
-                        // Diagnóstico rápido de LED IR (visible con la cámara de otro teléfono)
                         OutlinedButton(
                             enabled = hasIr && !scanRunning,
                             onClick = {
                                 RemoteEngine.emitCameraTestBurst()
-                                statusMsg = "Ráfaga IR 2s activa: apunta el aro del flash trasero hacia la cámara frontal (selfie) del otro móvil para ver la luz morada."
+                                statusMsg = "Ráfaga IR 2s activa en el aro del flash trasero."
                             },
                             border = BorderStroke(1.dp, SyttoColors.PurpleMuted),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("Verificar LED IR con cámara (ráfaga 2s)", fontSize = 11.sp, color = SyttoColors.PurpleSoft)
+                            Text("Test LED IR (ráfaga 2s)", fontSize = 11.sp, color = SyttoColors.PurpleSoft)
                         }
                     }
 
                     CalibTab.MAPPER -> {
-                        // Dirección actual que estamos mapeando
+                        val maxByte = mapTarget.maxCommandByte
                         Surface(
                             shape = RoundedCornerShape(14.dp),
                             color = SyttoColors.ObsidianBg,
@@ -439,14 +449,14 @@ fun IrCalibrationDialog(
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = "Comando actual: 0x%02X  (${mapCmdByte} / 255)".format(mapCmdByte),
+                                    text = "Comando actual: 0x%02X  ($mapCmdByte / $maxByte)".format(mapCmdByte),
                                     color = SyttoColors.PurpleSoft,
                                     fontFamily = FontFamily.Monospace,
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                                 LinearProgressIndicator(
-                                    progress = { (mapCmdByte + 1) / 256f },
+                                    progress = { (mapCmdByte + 1).toFloat() / (maxByte + 1) },
                                     color = SyttoColors.GoldBright,
                                     trackColor = SyttoColors.SurfaceElevated,
                                     modifier = Modifier.fillMaxWidth()
@@ -454,7 +464,6 @@ fun IrCalibrationDialog(
                             }
                         }
 
-                        // Controles de barrido de comandos 0x00..0xFF
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -474,9 +483,9 @@ fun IrCalibrationDialog(
                                 onClick = {
                                     mapAutoRunning = !mapAutoRunning
                                     statusMsg = if (mapAutoRunning) {
-                                        "Probando 0x00..0xFF. Cuando la barra haga algo, pulsa PARAR y asigna la tecla abajo."
+                                        "Probando comandos. Cuando la barra haga algo, pulsa Parar y asigna la tecla."
                                     } else {
-                                        "Pausado en 0x%02X. Pulsa la tecla que corresponde abajo para guardarla.".format(mapCmdByte)
+                                        "Pausado en 0x%02X. Pulsa la tecla abajo para guardarla.".format(mapCmdByte)
                                     }
                                 },
                                 colors = ButtonDefaults.buttonColors(
@@ -495,7 +504,7 @@ fun IrCalibrationDialog(
                             OutlinedButton(
                                 enabled = hasIr && !mapAutoRunning,
                                 onClick = {
-                                    mapCmdByte = (mapCmdByte + 1).coerceAtMost(0xFF)
+                                    mapCmdByte = (mapCmdByte + 1).coerceAtMost(maxByte)
                                     RemoteEngine.transmitSpecAsync(mapTarget.specForCommand(mapCmdByte))
                                 },
                                 contentPadding = PaddingValues(horizontal = 6.dp),
@@ -521,12 +530,8 @@ fun IrCalibrationDialog(
                             fontWeight = FontWeight.SemiBold
                         )
 
-                        // Cuadrícula de asignación de todas las teclas de la SC-HTB100
-                        val allCmds = SoundbarCommand.entries
-                        val chunked = allCmds.chunked(3)
-                        // Referenciar mappedRefreshTick para recomponer al guardar
                         val tick = mappedRefreshTick
-                        chunked.forEach { rowCmds ->
+                        SoundbarCommand.entries.chunked(3).forEach { rowCmds ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -567,7 +572,6 @@ fun IrCalibrationDialog(
                             }
                         }
 
-                        // Copiar resumen para fijar en el código de la app si quiere
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -576,7 +580,7 @@ fun IrCalibrationDialog(
                                 onClick = {
                                     val summary = RemoteEngine.exportCustomSpecsSummary()
                                     clipboard.setText(AnnotatedString(summary))
-                                    statusMsg = "Resumen de códigos copiado al portapapeles."
+                                    statusMsg = "Resumen copiado al portapapeles."
                                 },
                                 border = BorderStroke(1.dp, SyttoColors.GoldMetallic),
                                 modifier = Modifier.weight(1f)
@@ -587,7 +591,7 @@ fun IrCalibrationDialog(
                                     RemoteEngine.clearAllCustomSpecs()
                                     mappedRefreshTick++
                                     onCustomMappingChanged()
-                                    statusMsg = "Mapeos personalizados borrados."
+                                    statusMsg = "Mapeos borrados."
                                 },
                                 border = BorderStroke(1.dp, SyttoColors.PowerRed.copy(alpha = 0.7f)),
                                 modifier = Modifier.weight(1f)

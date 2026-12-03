@@ -30,6 +30,7 @@ object RemoteEngine {
     private lateinit var prefs: SharedPreferences
 
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    @Volatile private var rcToggle: Boolean = false
 
     val hasIrEmitter: Boolean
         get() = ::ir.isInitialized && ir.hasEmitter
@@ -132,24 +133,31 @@ object RemoteEngine {
         command: SoundbarCommand,
         profileOverride: SoundbarIrProfile? = null
     ): IrFrame? {
+        val toggle = nextRcToggle()
         if (profileOverride == null) {
-            getCustomSpec(command)?.toFrame()?.let { return it }
+            getCustomSpec(command)?.toFrame(toggle)?.let { return it }
         }
         val profile = profileOverride ?: getSelectedProfile()
-        return profile.commands[command]?.toFrame()
+        return profile.commands[command]?.toFrame(toggle)
     }
 
     fun transmitSpecNow(spec: IrCodeSpec): Boolean {
         if (!hasIrEmitter) return false
-        val frame = spec.toFrame() ?: return false
+        val frame = spec.toFrame(nextRcToggle()) ?: return false
         return ir.transmit(frame)
     }
 
     fun transmitSpecAsync(spec: IrCodeSpec): Boolean {
         if (!hasIrEmitter) return false
-        val frame = spec.toFrame() ?: return false
+        val frame = spec.toFrame(nextRcToggle()) ?: return false
         scope.launch { ir.transmit(frame) }
         return true
+    }
+
+    private fun nextRcToggle(): Boolean {
+        val next = !rcToggle
+        rcToggle = next
+        return next
     }
 
     /**

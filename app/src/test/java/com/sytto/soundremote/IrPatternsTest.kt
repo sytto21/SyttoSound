@@ -2,10 +2,12 @@ package com.sytto.soundremote
 
 import com.sytto.soundremote.ir.IrCodeSpec
 import com.sytto.soundremote.ir.IrPatterns
+import com.sytto.soundremote.ir.IrScanMode
 import com.sytto.soundremote.ir.IrScannerCatalog
 import com.sytto.soundremote.ir.PanasonicSoundbarProfiles
 import com.sytto.soundremote.ir.SoundbarCommand
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -93,6 +95,23 @@ class IrPatternsTest {
     }
 
     @Test
+    fun rc5_andRc6_encode36kHzManchesterAndRespondToToggleBit() {
+        val rc5a = IrPatterns.encodeRc5(address = 16, command = 0x0C, toggle = false)
+        val rc5b = IrPatterns.encodeRc5(address = 16, command = 0x0C, toggle = true)
+        assertEquals(36000, rc5a.frequencyHz)
+        assertTrue(rc5a.pattern.all { it == 889 || it == 1778 })
+        assertNotEquals(rc5a, rc5b)
+
+        val rc6a = IrPatterns.encodeRc6(address = 16, command = 0x0C, toggle = false)
+        val rc6b = IrPatterns.encodeRc6(address = 16, command = 0x0C, toggle = true)
+        assertEquals(36000, rc6a.frequencyHz)
+        assertEquals(2666, rc6a.pattern[0])
+        assertEquals(889, rc6a.pattern[1])
+        assertTrue(rc6a.pattern.all { it > 0 })
+        assertNotEquals(rc6a, rc6b)
+    }
+
+    @Test
     fun parseProntoHex_decodesValidRawProntoAndRejectsInvalid() {
         val frame = IrPatterns.parseProntoHex("0000 006D 0002 0000 0156 00AB 0016 0016")
         assertNotNull(frame)
@@ -111,6 +130,8 @@ class IrPatternsTest {
             IrCodeSpec.Nec(0x80, 0x12),
             IrCodeSpec.Nec(0x84, 0x12, extendedAddress = 0x79),
             IrCodeSpec.Tc9012(0x0E, 0x05),
+            IrCodeSpec.Rc5(16, 0x0C),
+            IrCodeSpec.Rc6(16, 0x0C),
             IrCodeSpec.Kaseikyo(0xA0, 0x00, 0x3D, 37000),
             IrCodeSpec.Pronto("0000 006D 0002 0000 0156 00AB 0016 0016")
         )
@@ -123,14 +144,14 @@ class IrPatternsTest {
     }
 
     @Test
-    fun scannerCatalog_andBuiltInProfiles_produceValidFrames() {
-        assertTrue(IrScannerCatalog.priorityTargets.size >= 40)
-        assertEquals(256, IrScannerCatalog.allStandardNecTargets().size)
-
-        for (target in IrScannerCatalog.priorityTargets) {
-            val probes = IrScannerCatalog.probeCommandsFor(target)
+    fun allScanModes_andBuiltInProfiles_produceValidFrames() {
+        for (mode in IrScanMode.entries) {
+            val targets = IrScannerCatalog.targetsFor(mode)
+            assertTrue("Modo $mode vacío", targets.isNotEmpty())
+            val firstTarget = targets.first()
+            val probes = IrScannerCatalog.probeCommandsFor(mode, firstTarget)
             assertTrue(probes.isNotEmpty())
-            val frame = target.specForCommand(probes.first()).toFrame()
+            val frame = firstTarget.specForCommand(probes.first()).toFrame()
             assertNotNull(frame)
             assertTrue(frame!!.pattern.all { it > 0 })
         }
