@@ -59,7 +59,7 @@ fun IrCalibrationDialog(
             if (hasIr) {
                 "Apunta el móvil hacia la barra SC-HTB100, elige un perfil y pulsa los botones de prueba."
             } else {
-                "Este teléfono no dispone de emisor IR. Puedes usar HDMI ARC por Wi-Fi."
+                "Este teléfono no dispone de emisor IR."
             }
         )
     }

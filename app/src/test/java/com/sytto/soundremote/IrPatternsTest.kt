@@ -2,7 +2,6 @@ package com.sytto.soundremote
 
 import com.sytto.soundremote.ir.IrPatterns
 import com.sytto.soundremote.ir.PanasonicSoundbarProfiles
-import com.sytto.soundremote.ir.SamsungIr
 import com.sytto.soundremote.ir.SoundbarCommand
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -27,22 +26,6 @@ class IrPatternsTest {
             out[byteIdx] = value
         }
         return out
-    }
-
-    @Test
-    fun samsungNec_encodesHeaderFrequencyAndInvertedCommand() {
-        val frame = IrPatterns.encodeSamsungNec(SamsungIr.Cmd.POWER)
-        assertEquals(38000, frame.frequencyHz)
-        assertEquals(67, frame.pattern.size)
-        assertEquals(4500, frame.pattern[0])
-        assertEquals(4500, frame.pattern[1])
-        assertEquals(560, frame.pattern.last())
-
-        val bytes = decodeLsbBytes(frame.pattern, startOffset = 2, byteCount = 4, oneSpaceThreshold = 1000)
-        assertEquals(0x07, bytes[0])
-        assertEquals(0x07, bytes[1])
-        assertEquals(SamsungIr.Cmd.POWER, bytes[2])
-        assertEquals(SamsungIr.Cmd.POWER.inv() and 0xFF, bytes[3])
     }
 
     @Test
@@ -84,7 +67,6 @@ class IrPatternsTest {
 
     @Test
     fun parseProntoHex_decodesValidRawProntoAndRejectsInvalid() {
-        // 006D ~= 38.0 kHz, 2 pares en seq1
         val frame = IrPatterns.parseProntoHex("0000 006D 0002 0000 0156 00AB 0016 0016")
         assertNotNull(frame)
         assertTrue(frame!!.frequencyHz in 37000..39000)
