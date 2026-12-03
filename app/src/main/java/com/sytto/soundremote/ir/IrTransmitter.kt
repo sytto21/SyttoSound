@@ -6,7 +6,7 @@ import kotlinx.coroutines.delay
 
 /**
  * Emisor infrarrojo modular sobre ConsumerIrManager (sin root).
- * Soporta Samsung NEC, Panasonic Kaseikyo, NEC estándar y tramas Pronto Hex.
+ * Soporta Panasonic Kaseikyo, NEC estándar/extendido, TC9012 y tramas Pronto Hex.
  */
 class IrTransmitter(context: Context) {
     private val ir = context.getSystemService(Context.CONSUMER_IR_SERVICE) as? ConsumerIrManager
@@ -16,6 +16,12 @@ class IrTransmitter(context: Context) {
 
     private val supportedRanges: Array<ConsumerIrManager.CarrierFrequencyRange> by lazy {
         runCatching { ir?.carrierFrequencies ?: emptyArray() }.getOrDefault(emptyArray())
+    }
+
+    fun describeSupportedFrequencies(): String {
+        if (!hasEmitter) return "Sin emisor IR"
+        if (supportedRanges.isEmpty()) return "Emisor IR activo (38 kHz)"
+        return supportedRanges.joinToString(", ") { "${it.minFrequency / 1000}-${it.maxFrequency / 1000} kHz" }
     }
 
     fun transmit(frame: IrFrame): Boolean {
@@ -28,7 +34,7 @@ class IrTransmitter(context: Context) {
     }
 
     /**
-     * Emite una ráfaga repetida (útil p. ej. para mantener pulsado BT ~3s en la SC-HTB100 y forzar emparejamiento).
+     * Emite una ráfaga repetida (p. ej. mantener pulsado BT ~3s o test visible con cámara de otro móvil).
      */
     suspend fun transmitBurst(
         frame: IrFrame,

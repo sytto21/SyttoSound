@@ -96,6 +96,7 @@ class MainActivity : ComponentActivity() {
                 val hasIr = remember { RemoteEngine.hasIrEmitter }
                 var soundbarMode by remember { mutableStateOf(RemoteEngine.getSoundbarControlMode()) }
                 var selectedProfile by remember { mutableStateOf(RemoteEngine.getSelectedProfile()) }
+                var customMappedCount by remember { mutableStateOf(RemoteEngine.countCustomSpecs()) }
                 var volKeysEnabled by remember { mutableStateOf(RemoteEngine.isVolumeKeysEnabled()) }
                 var hapticsEnabled by remember { mutableStateOf(RemoteEngine.isHapticsEnabled()) }
                 var lastFeedback by remember { mutableStateOf<String?>(null) }
@@ -191,7 +192,11 @@ class MainActivity : ComponentActivity() {
                         SoundbarRemoteView(
                             hasIr = hasIr,
                             controlMode = soundbarMode,
-                            activeProfileName = selectedProfile.name,
+                            activeProfileName = if (customMappedCount > 0) {
+                                "Personalizado ($customMappedCount teclas)"
+                            } else {
+                                selectedProfile.name
+                            },
                             lastFeedback = lastFeedback,
                             onControlModeChange = { mode ->
                                 haptic()
@@ -224,6 +229,9 @@ class MainActivity : ComponentActivity() {
                             onTestProfile = { profile, cmd ->
                                 haptic(heavy = cmd == SoundbarCommand.POWER)
                                 RemoteEngine.testSoundbarProfile(profile, cmd)
+                            },
+                            onCustomMappingChanged = {
+                                customMappedCount = RemoteEngine.countCustomSpecs()
                             },
                             onDismiss = { showCalibration = false }
                         )

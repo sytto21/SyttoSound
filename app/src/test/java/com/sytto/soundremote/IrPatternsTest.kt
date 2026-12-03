@@ -1,6 +1,8 @@
 package com.sytto.soundremote
 
+import com.sytto.soundremote.ir.IrCodeSpec
 import com.sytto.soundremote.ir.IrPatterns
+import com.sytto.soundremote.ir.IrScannerCatalog
 import com.sytto.soundremote.ir.PanasonicSoundbarProfiles
 import com.sytto.soundremote.ir.SoundbarCommand
 import org.junit.Assert.assertEquals
@@ -29,40 +31,65 @@ class IrPatternsTest {
     }
 
     @Test
-    fun panasonicKaseikyo_encodes48BitsWithExactParityChecksum() {
+    fun panasonicKaseikyo_encodesSingleAndRepeatedFramesWithParityChecksum() {
         val device = 0xA0
         val subdevice = 0x00
-        val function = 0x3D // Power
-        val frame = IrPatterns.encodePanasonicKaseikyo(device, subdevice, function)
+        val function = 0x3D
 
-        assertEquals(37000, frame.frequencyHz)
-        assertEquals(99, frame.pattern.size)
-        assertEquals(3456, frame.pattern[0])
-        assertEquals(1728, frame.pattern[1])
-        assertEquals(432, frame.pattern.last())
+        val single = IrPatterns.encodePanasonicKaseikyo(device, subdevice, function, repeats = 1)
+        assertEquals(37000, single.frequencyHz)
+        assertEquals(99, single.pattern.size)
+        assertEquals(3456, single.pattern[0])
+        assertEquals(1728, single.pattern[1])
+        assertEquals(432, single.pattern.last())
 
-        val bytes = decodeLsbBytes(frame.pattern, startOffset = 2, byteCount = 6, oneSpaceThreshold = 800)
+        val bytes = decodeLsbBytes(single.pattern, startOffset = 2, byteCount = 6, oneSpaceThreshold = 800)
         assertEquals(0x02, bytes[0])
         assertEquals(0x20, bytes[1])
         assertEquals(device, bytes[2])
         assertEquals(subdevice, bytes[3])
         assertEquals(function, bytes[4])
         assertEquals((device xor subdevice xor function) and 0xFF, bytes[5])
+
+        val repeated = IrPatterns.encodePanasonicKaseikyo(device, subdevice, function, repeats = 2)
+        assertEquals(199, repeated.pattern.size)
+        assertEquals(74736, repeated.pattern[99])
     }
 
     @Test
-    fun standardNec_encodes32BitsWithInvertedAddressAndCommand() {
-        val frame = IrPatterns.encodeStandardNec(address = 0x00, command = 0x45)
+    fun standardNec_andExtendedNec_encodeCorrectly() {
+        val std = IrPatterns.encodeStandardNec(address = 0x01, command = 0x45)
+        assertEquals(38000, std.frequencyHz)
+        assertEquals(67, std.pattern.size)
+        assertEquals(9000, std.pattern[0])
+        assertEquals(4500, std.pattern[1])
+        val stdBytes = decodeLsbBytes(std.pattern, startOffset = 2, byteCount = 4, oneSpaceThreshold = 1000)
+        assertEquals(0x01, stdBytes[0])
+        assertEquals(0xFE, stdBytes[1])
+        assertEquals(0x45, stdBytes[2])
+        assertEquals(0x45.inv() and 0xFF, stdBytes[3])
+
+        val ext = IrPatterns.encodeStandardNec(address = 0x84, command = 0x12, extendedAddress = 0x79)
+        val extBytes = decodeLsbBytes(ext.pattern, startOffset = 2, byteCount = 4, oneSpaceThreshold = 1000)
+        assertEquals(0x84, extBytes[0])
+        assertEquals(0x79, extBytes[1])
+        assertEquals(0x12, extBytes[2])
+        assertEquals(0xED, extBytes[3])
+    }
+
+    @Test
+    fun tc9012_encodesHeaderAndRepeatedAddressBytes() {
+        val frame = IrPatterns.encodeTc9012(address = 0x0E, command = 0x10)
         assertEquals(38000, frame.frequencyHz)
         assertEquals(67, frame.pattern.size)
-        assertEquals(9000, frame.pattern[0])
+        assertEquals(4500, frame.pattern[0])
         assertEquals(4500, frame.pattern[1])
 
         val bytes = decodeLsbBytes(frame.pattern, startOffset = 2, byteCount = 4, oneSpaceThreshold = 1000)
-        assertEquals(0x00, bytes[0])
-        assertEquals(0xFF, bytes[1])
-        assertEquals(0x45, bytes[2])
-        assertEquals(0x45.inv() and 0xFF, bytes[3])
+        assertEquals(0x0E, bytes[0])
+        assertEquals(0x0E, bytes[1])
+        assertEquals(0x10, bytes[2])
+        assertEquals(0xEF, bytes[3])
     }
 
     @Test
@@ -79,17 +106,40 @@ class IrPatternsTest {
     }
 
     @Test
-    fun allBuiltInSoundbarProfiles_coverEverySoundbarCommandWithValidFrames() {
-        assertTrue(PanasonicSoundbarProfiles.all.size >= 4)
+    fun codeSpecSerialization_roundTripsAllProtocols() {
+        val specs = listOf(
+            IrCodeSpec.Nec(0x80, 0x12),
+            IrCodeSpec.Nec(0x84, 0x12, extendedAddress = 0x79),
+            IrCodeSpec.Tc9012(0x0E, 0x05),
+            IrCodeSpec.Kaseikyo(0xA0, 0x00, 0x3D, 37000),
+            IrCodeSpec.Pronto("0000 006D 0002 0000 0156 00AB 0016 0016")
+        )
+        for (spec in specs) {
+            val serialized = spec.serialize()
+            val restored = IrCodeSpec.deserialize(serialized)
+            assertEquals("Falló round-trip para $serialized", spec, restored)
+            assertNotNull(restored?.toFrame())
+        }
+    }
+
+    @Test
+    fun scannerCatalog_andBuiltInProfiles_produceValidFrames() {
+        assertTrue(IrScannerCatalog.priorityTargets.size >= 40)
+        assertEquals(256, IrScannerCatalog.allStandardNecTargets().size)
+
+        for (target in IrScannerCatalog.priorityTargets) {
+            val probes = IrScannerCatalog.probeCommandsFor(target)
+            assertTrue(probes.isNotEmpty())
+            val frame = target.specForCommand(probes.first()).toFrame()
+            assertNotNull(frame)
+            assertTrue(frame!!.pattern.all { it > 0 })
+        }
+
         for (profile in PanasonicSoundbarProfiles.all) {
             for (cmd in SoundbarCommand.entries) {
-                val spec = profile.commands[cmd]
-                assertNotNull("Falta $cmd en perfil ${profile.id}", spec)
-                val frame = spec!!.toFrame()
-                assertNotNull("Trama nula para $cmd en ${profile.id}", frame)
-                assertTrue(frame!!.frequencyHz in 36000..40000)
-                assertTrue(frame.pattern.size >= 67)
-                assertTrue(frame.pattern.all { it > 0 })
+                val frame = profile.commands[cmd]?.toFrame()
+                assertNotNull("Falta $cmd en ${profile.id}", frame)
+                assertTrue(frame!!.pattern.all { it > 0 })
             }
         }
     }

@@ -12,6 +12,8 @@ captures/
 *.aab
 *.ap_
 *.dex
+*.zip
+photo_*.jpg
 
 # Archivos locales de organización del espacio de trabajo
 AGENTS.md

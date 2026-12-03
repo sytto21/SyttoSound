@@ -2,6 +2,7 @@ package com.sytto.soundremote.engine
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.sytto.soundremote.ir.IrCodeSpec
 import com.sytto.soundremote.ir.IrFrame
 import com.sytto.soundremote.ir.IrPatterns
 import com.sytto.soundremote.ir.IrTransmitter
@@ -14,7 +15,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 /**
- * Motor dedicado para la barra de sonido Panasonic SC-HTB100 (IR directo + control Bluetooth multimedia).
+ * Motor dedicado para la barra de sonido Panasonic SC-HTB100 (IR directo + mapeo personalizado + Bluetooth).
  */
 object RemoteEngine {
     private const val PREFS_NAME = "sytto_sound_prefs"
@@ -22,7 +23,7 @@ object RemoteEngine {
     private const val KEY_SOUNDBAR_MODE = "soundbar_control_mode"
     private const val KEY_VOL_KEYS = "vol_keys_in_app"
     private const val KEY_HAPTICS = "haptics_enabled"
-    private const val KEY_CUSTOM_PRONTO_PREFIX = "custom_pronto_"
+    private const val KEY_CUSTOM_SPEC_PREFIX = "custom_spec_"
 
     private lateinit var ir: IrTransmitter
     private lateinit var bt: BluetoothMediaController
@@ -32,6 +33,9 @@ object RemoteEngine {
 
     val hasIrEmitter: Boolean
         get() = ::ir.isInitialized && ir.hasEmitter
+
+    fun describeIrHardware(): String =
+        if (::ir.isInitialized) ir.describeSupportedFrequencies() else "Sin inicializar"
 
     fun init(context: Context) {
         if (::ir.isInitialized) return
@@ -74,34 +78,88 @@ object RemoteEngine {
         prefs.edit().putBoolean(KEY_HAPTICS, enabled).apply()
     }
 
-    fun getCustomProntoHex(command: SoundbarCommand): String? =
-        prefs.getString("$KEY_CUSTOM_PRONTO_PREFIX${command.name}", null)?.takeIf { it.isNotBlank() }
+    // --- Mapeo personalizado por tecla (desde Escáner o Pronto Hex) ---
+
+    fun getCustomSpec(command: SoundbarCommand): IrCodeSpec? {
+        val raw = prefs.getString("$KEY_CUSTOM_SPEC_PREFIX${command.name}", null)
+        return IrCodeSpec.deserialize(raw)
+    }
+
+    fun saveCustomSpec(command: SoundbarCommand, spec: IrCodeSpec?) {
+        val key = "$KEY_CUSTOM_SPEC_PREFIX${command.name}"
+        if (spec == null) {
+            prefs.edit().remove(key).apply()
+        } else {
+            prefs.edit().putString(key, spec.serialize()).apply()
+        }
+    }
+
+    fun clearAllCustomSpecs() {
+        val editor = prefs.edit()
+        for (cmd in SoundbarCommand.entries) {
+            editor.remove("$KEY_CUSTOM_SPEC_PREFIX${cmd.name}")
+        }
+        editor.apply()
+    }
+
+    fun countCustomSpecs(): Int = SoundbarCommand.entries.count { getCustomSpec(it) != null }
+
+    fun exportCustomSpecsSummary(): String {
+        val mapped = SoundbarCommand.entries.mapNotNull { cmd ->
+            getCustomSpec(cmd)?.let { spec -> "${cmd.shortLabel}=${spec.serialize()}" }
+        }
+        return if (mapped.isEmpty()) "Sin teclas mapeadas manualmente" else mapped.joinToString("\n")
+    }
+
+    fun getCustomProntoHex(command: SoundbarCommand): String? {
+        return (getCustomSpec(command) as? IrCodeSpec.Pronto)?.hex
+    }
 
     fun saveCustomProntoHex(command: SoundbarCommand, prontoHex: String?): Boolean {
         val clean = prontoHex?.trim().orEmpty()
         if (clean.isEmpty()) {
-            prefs.edit().remove("$KEY_CUSTOM_PRONTO_PREFIX${command.name}").apply()
+            saveCustomSpec(command, null)
             return true
         }
         if (IrPatterns.parseProntoHex(clean) == null) return false
-        prefs.edit().putString("$KEY_CUSTOM_PRONTO_PREFIX${command.name}", clean).apply()
+        saveCustomSpec(command, IrCodeSpec.Pronto(clean))
         return true
     }
 
-    // --- Comandos Barra Panasonic SC-HTB100 ---
+    // --- Emisión IR ---
 
     fun resolveSoundbarFrame(
         command: SoundbarCommand,
         profileOverride: SoundbarIrProfile? = null
     ): IrFrame? {
         if (profileOverride == null) {
-            val customHex = getCustomProntoHex(command)
-            if (customHex != null) {
-                IrPatterns.parseProntoHex(customHex)?.let { return it }
-            }
+            getCustomSpec(command)?.toFrame()?.let { return it }
         }
         val profile = profileOverride ?: getSelectedProfile()
         return profile.commands[command]?.toFrame()
+    }
+
+    fun transmitSpecNow(spec: IrCodeSpec): Boolean {
+        if (!hasIrEmitter) return false
+        val frame = spec.toFrame() ?: return false
+        return ir.transmit(frame)
+    }
+
+    fun transmitSpecAsync(spec: IrCodeSpec): Boolean {
+        if (!hasIrEmitter) return false
+        val frame = spec.toFrame() ?: return false
+        scope.launch { ir.transmit(frame) }
+        return true
+    }
+
+    /**
+     * Emite una ráfaga de prueba de 2 segundos para verificar visualmente el LED IR con la cámara de otro móvil.
+     */
+    fun emitCameraTestBurst(): Boolean {
+        if (!hasIrEmitter) return false
+        val frame = IrPatterns.encodeStandardNec(0x00, 0x45)
+        scope.launch { ir.transmitBurst(frame, repeatCount = 20, gapMs = 80L) }
+        return true
     }
 
     fun pressSoundbar(
