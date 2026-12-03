@@ -100,6 +100,7 @@ class MainActivity : ComponentActivity() {
                 var volKeysEnabled by remember { mutableStateOf(RemoteEngine.isVolumeKeysEnabled()) }
                 var hapticsEnabled by remember { mutableStateOf(RemoteEngine.isHapticsEnabled()) }
                 var lastFeedback by remember { mutableStateOf<String?>(null) }
+                var pulseTick by remember { mutableStateOf(0) }
 
                 var showSettings by remember { mutableStateOf(false) }
                 var showCalibration by remember { mutableStateOf(false) }
@@ -198,6 +199,7 @@ class MainActivity : ComponentActivity() {
                                 selectedProfile.name
                             },
                             lastFeedback = lastFeedback,
+                            pulseTick = pulseTick,
                             onControlModeChange = { mode ->
                                 haptic()
                                 soundbarMode = mode
@@ -206,6 +208,7 @@ class MainActivity : ComponentActivity() {
                             },
                             onCommand = { cmd, longHold ->
                                 haptic(heavy = cmd == SoundbarCommand.POWER || longHold)
+                                pulseTick++
                                 val channel = RemoteEngine.pressSoundbar(cmd, longHold)
                                 lastFeedback = formatCommandFeedback(cmd, channel, longHold)
                             },

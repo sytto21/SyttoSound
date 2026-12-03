@@ -39,6 +39,12 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -68,11 +74,21 @@ fun SoundbarRemoteView(
     controlMode: SoundbarControlMode,
     activeProfileName: String,
     lastFeedback: String?,
+    pulseTick: Int,
     onControlModeChange: (SoundbarControlMode) -> Unit,
     onCommand: (command: SoundbarCommand, longHold: Boolean) -> Unit,
     onOpenCalibration: () -> Unit
 ) {
     val irOnlyAlpha = if (hasIr) 1f else 0.45f
+    var ledFlashing by remember { mutableStateOf(false) }
+
+    LaunchedEffect(pulseTick) {
+        if (pulseTick > 0) {
+            ledFlashing = true
+            delay(180L)
+            ledFlashing = false
+        }
+    }
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -141,14 +157,33 @@ fun SoundbarRemoteView(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // Feedback superior sutil
-                Text(
-                    text = lastFeedback ?: activeProfileName,
-                    color = if (lastFeedback != null) SyttoColors.GoldBright else SyttoColors.TextSecondary,
-                    fontSize = 11.sp,
-                    maxLines = 1,
-                    textAlign = TextAlign.Center
-                )
+                // Feedback superior + LED dorado de confirmación al pulsar
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (ledFlashing) SyttoColors.GoldBright else SyttoColors.PurpleMuted.copy(alpha = 0.6f)
+                            )
+                            .border(
+                                width = 1.dp,
+                                color = if (ledFlashing) Color.White else SyttoColors.GoldMetallic.copy(alpha = 0.5f),
+                                shape = CircleShape
+                            )
+                    )
+                    Text(
+                        text = lastFeedback ?: activeProfileName,
+                        color = if (ledFlashing) SyttoColors.GoldBright else if (lastFeedback != null) SyttoColors.GoldMetallic else SyttoColors.TextSecondary,
+                        fontSize = 11.sp,
+                        fontWeight = if (ledFlashing) FontWeight.Bold else FontWeight.Normal,
+                        maxLines = 1,
+                        textAlign = TextAlign.Center
+                    )
+                }
 
                 // FILA 1 (Original TAW0012): POWER circular centrado arriba
                 Button(

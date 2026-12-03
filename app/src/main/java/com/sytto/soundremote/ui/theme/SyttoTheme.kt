@@ -2,6 +2,7 @@ package com.sytto.soundremote.ui.theme
 
 import android.content.Context
 import android.os.Build
+import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -74,6 +75,11 @@ fun SyttoSoundTheme(content: @Composable () -> Unit) {
 }
 
 object SyttoHaptics {
+    /**
+     * Vibración táctil nítida compatible con HyperOS/POCO y Android 10–15.
+     * Usa pulso one-shot con amplitud explícita y VibrationAttributes.USAGE_TOUCH
+     * para que se note claramente al pulsar cada tecla del mando.
+     */
     fun click(context: Context, enabled: Boolean, heavy: Boolean = false) {
         if (!enabled) return
         runCatching {
@@ -85,12 +91,23 @@ object SyttoHaptics {
                 context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
             } ?: return
             if (!vibrator.hasVibrator()) return
-            val effect = if (heavy) {
-                VibrationEffect.createPredefined(VibrationEffect.EFFECT_HEAVY_CLICK)
+
+            val durationMs = if (heavy) 50L else 30L
+            val amplitude = if (vibrator.hasAmplitudeControl()) {
+                if (heavy) 255 else 200
             } else {
-                VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK)
+                VibrationEffect.DEFAULT_AMPLITUDE
             }
-            vibrator.vibrate(effect)
+            val effect = VibrationEffect.createOneShot(durationMs, amplitude)
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val attrs = VibrationAttributes.Builder()
+                    .setUsage(VibrationAttributes.USAGE_TOUCH)
+                    .build()
+                vibrator.vibrate(effect, attrs)
+            } else {
+                vibrator.vibrate(effect)
+            }
         }
     }
 }
