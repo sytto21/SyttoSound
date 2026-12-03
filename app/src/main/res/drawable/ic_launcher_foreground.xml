@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Ondas doradas de señal IR / sonido -->
+    <path
+        android:strokeColor="#F5C542"
+        android:strokeWidth="2.8"
+        android:strokeLineCap="round"
+        android:pathData="M42,35 Q54,27 66,35" />
+    <path
+        android:strokeColor="#D4AF37"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round"
+        android:pathData="M35,29 Q54,18 73,29" />
+
+    <!-- Barra de sonido principal (cuerpo morado oscuro con borde oro) -->
+    <path
+        android:fillColor="#1B1726"
+        android:strokeColor="#D4AF37"
+        android:strokeWidth="2.6"
+        android:pathData="M28,43 L80,43 A6,6 0 0,1 86,49 L86,55 A6,6 0 0,1 80,61 L28,61 A6,6 0 0,1 22,55 L22,49 A6,6 0 0,1 28,43 Z" />
+
+    <!-- Altavoz izquierdo (morado + aro oro) -->
+    <path
+        android:fillColor="#7C3AED"
+        android:strokeColor="#F5C542"
+        android:strokeWidth="1.6"
+        android:pathData="M35,47.5 A4.5,4.5 0 1,1 34.99,47.5 Z" />
+    <path
+        android:fillColor="#121018"
+        android:pathData="M35,50.2 A1.8,1.8 0 1,1 34.99,50.2 Z" />
+
+    <!-- Altavoz derecho (morado + aro oro) -->
+    <path
+        android:fillColor="#7C3AED"
+        android:strokeColor="#F5C542"
+        android:strokeWidth="1.6"
+        android:pathData="M73,47.5 A4.5,4.5 0 1,1 72.99,47.5 Z" />
+    <path
+        android:fillColor="#121018"
+        android:pathData="M73,50.2 A1.8,1.8 0 1,1 72.99,50.2 Z" />
+
+    <!-- Barra LED central dorada -->
+    <path
+        android:strokeColor="#F5C542"
+        android:strokeWidth="2.6"
+        android:strokeLineCap="round"
+        android:pathData="M48,52 L60,52" />
+
+    <!-- Mini panel de mando inferior coherente con mando-samsung -->
+    <path
+        android:fillColor="#262038"
+        android:strokeColor="#A855F7"
+        android:strokeWidth="2.2"
+        android:pathData="M39,66 L69,66 A5,5 0 0,1 74,71 L74,79 A5,5 0 0,1 69,84 L39,84 A5,5 0 0,1 34,79 L34,71 A5,5 0 0,1 39,66 Z" />
+
+    <!-- Botón rojo de encendido controlado -->
+    <path
+        android:fillColor="#E53935"
+        android:pathData="M43,72 A3,3 0 1,1 42.99,72 Z" />
+
+    <!-- Controles centrales en morado claro y oro -->
+    <path
+        android:strokeColor="#D4AF37"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round"
+        android:pathData="M54,71.5 L54,78.5 M50.5,75 L57.5,75" />
+    <path
+        android:strokeColor="#D0BCFF"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round"
+        android:pathData="M62,75 L67.5,75" />
+</vector>

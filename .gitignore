@@ -1,0 +1,21 @@
+*.iml
+.gradle/
+local.properties
+.idea/
+.DS_Store
+build/
+app/build/
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# Archivos locales de organización del espacio de trabajo
+AGENTS.md
+ENLACE_PROYECTO_BARRA.md
+PLAN_MANDO_BARRA.md
+abrir_proyecto_barra.sh
+
