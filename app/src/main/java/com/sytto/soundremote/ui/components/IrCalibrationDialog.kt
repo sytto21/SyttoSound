@@ -81,7 +81,7 @@ fun IrCalibrationDialog(
     var statusMsg by remember {
         mutableStateOf(
             if (hasIr) {
-                "Enciende la barra SC-HTB100, apunta el móvil al frontal y pulsa INICIAR ESCÁNER."
+                "IMPORTANTE (POCO F8 Pro): el emisor IR está en el módulo de cámara trasero (aro del flash), NO arriba. Apunta la parte trasera a la barra y pulsa INICIAR ESCÁNER."
             } else {
                 "Este teléfono no dispone de emisor IR."
             }
@@ -410,7 +410,7 @@ fun IrCalibrationDialog(
                             enabled = hasIr && !scanRunning,
                             onClick = {
                                 RemoteEngine.emitCameraTestBurst()
-                                statusMsg = "Emitiendo ráfaga IR de 2s: mira el borde superior del móvil con la cámara del otro teléfono (verás luz morada)."
+                                statusMsg = "Ráfaga IR 2s activa: apunta el aro del flash trasero hacia la cámara frontal (selfie) del otro móvil para ver la luz morada."
                             },
                             border = BorderStroke(1.dp, SyttoColors.PurpleMuted),
                             modifier = Modifier.fillMaxWidth()

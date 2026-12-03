@@ -22,8 +22,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bluetooth
-import androidx.compose.material.icons.rounded.Cable
-import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Input
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PowerSettingsNew
@@ -46,7 +44,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -56,12 +53,13 @@ import com.sytto.soundremote.ir.SoundbarCommand
 import com.sytto.soundremote.ui.theme.SyttoColors
 
 /**
- * Réplica fiel del mando físico original de la Panasonic SC-HTB100 en acabado Morado y Oro.
- * Disposición original:
- *  - Fila superior: POWER (izq) · MUTE (der)
- *  - Entradas: LINE · BT (mantener 3s = emparejar) · SOURCE
- *  - Pad central: VOL+ arriba, ⏮ / ⏯ / ⏭ centro, VOL- abajo
- *  - Inferior: EQ (Música / Cine / Noticias) + acceso HDMI ARC + Calibrar IR
+ * Réplica exacta botón por botón del mando físico original Panasonic TAW0012 (SC-HTB100)
+ * en estética Morado y Oro:
+ *  - Arriba centro: POWER (⏻ rojo)
+ *  - Fila 2: LINE (izq) · BT (der, mantener = emparejar)
+ *  - Rueda central circular: + arriba, ⏮ izq, ⏯ centro, ⏭ der, - abajo
+ *  - Fila 4: EQ (izq) · SOURCE (der)
+ *  - Abajo centro: MUTE (🔇)
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -74,6 +72,8 @@ fun SoundbarRemoteView(
     onCommand: (command: SoundbarCommand, longHold: Boolean) -> Unit,
     onOpenCalibration: () -> Unit
 ) {
+    val irOnlyAlpha = if (hasIr) 1f else 0.45f
+
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -117,169 +117,93 @@ fun SoundbarRemoteView(
             }
         }
 
-        if (!hasIr) {
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = SyttoColors.GoldSurface,
-                border = BorderStroke(1.dp, SyttoColors.GoldMetallic.copy(alpha = 0.55f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    text = "Este teléfono no tiene emisor IR: solo está disponible el control multimedia/volumen por Bluetooth.",
-                    color = SyttoColors.GoldBright,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                )
-            }
-        }
-
-        // Chasis físico del mando SC-HTB100 (Morado oscuro + borde Oro metálico)
+        // Chasis físico vertical réplica del mando Panasonic TAW0012 en Morado y Oro
         Surface(
-            shape = RoundedCornerShape(30.dp),
+            shape = RoundedCornerShape(44.dp),
             color = SyttoColors.SurfaceDark,
             border = BorderStroke(
-                width = 1.5.dp,
+                width = 1.6.dp,
                 brush = Brush.verticalGradient(
                     colors = listOf(
-                        SyttoColors.GoldBright.copy(alpha = 0.8f),
-                        SyttoColors.PurplePrimary.copy(alpha = 0.6f),
-                        SyttoColors.GoldMetallic.copy(alpha = 0.55f)
+                        SyttoColors.GoldBright.copy(alpha = 0.85f),
+                        SyttoColors.PurplePrimary.copy(alpha = 0.65f),
+                        SyttoColors.GoldMetallic.copy(alpha = 0.60f)
                     )
                 )
             ),
-            tonalElevation = 6.dp,
-            modifier = Modifier.fillMaxWidth()
+            tonalElevation = 8.dp,
+            modifier = Modifier.fillMaxWidth(0.92f)
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 22.dp),
+                    .padding(horizontal = 22.dp, vertical = 22.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(18.dp)
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // Serigrafía superior
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = "PANASONIC · SC-HTB100",
-                        color = SyttoColors.GoldBright,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 2.sp
-                    )
-                    Text(
-                        text = lastFeedback ?: "Perfil IR: $activeProfileName",
-                        color = if (lastFeedback != null) SyttoColors.GoldMetallic else SyttoColors.TextSecondary,
-                        fontSize = 11.sp,
-                        maxLines = 1,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(top = 3.dp)
+                // Feedback superior sutil
+                Text(
+                    text = lastFeedback ?: activeProfileName,
+                    color = if (lastFeedback != null) SyttoColors.GoldBright else SyttoColors.TextSecondary,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    textAlign = TextAlign.Center
+                )
+
+                // FILA 1 (Original TAW0012): POWER circular centrado arriba
+                Button(
+                    onClick = { onCommand(SoundbarCommand.POWER, false) },
+                    enabled = hasIr,
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = SyttoColors.SurfaceElevated,
+                        contentColor = SyttoColors.PowerRed
+                    ),
+                    border = BorderStroke(2.dp, SyttoColors.PowerRed.copy(alpha = 0.85f)),
+                    contentPadding = PaddingValues(0.dp),
+                    modifier = Modifier.size(66.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PowerSettingsNew,
+                        contentDescription = "Encender o apagar barra",
+                        modifier = Modifier.size(34.dp)
                     )
                 }
 
-                // FILA 1 (Original): POWER a la izquierda, MUTE a la derecha
+                // FILA 2 (Original TAW0012): LINE (izq) y BT (der, mantener = emparejar)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Button(
-                            onClick = { onCommand(SoundbarCommand.POWER, false) },
-                            enabled = hasIr,
-                            shape = CircleShape,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = SyttoColors.PowerRed,
-                                contentColor = Color.White
-                            ),
-                            border = BorderStroke(1.5.dp, SyttoColors.GoldBright.copy(alpha = 0.6f)),
-                            contentPadding = PaddingValues(0.dp),
-                            modifier = Modifier.size(66.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.PowerSettingsNew,
-                                contentDescription = "Encender o apagar barra",
-                                modifier = Modifier.size(30.dp)
-                            )
-                        }
-                        Text(
-                            text = "POWER",
-                            color = SyttoColors.TextSecondary,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(top = 4.dp)
-                        )
-                    }
-
-                    // Detalle LED central dorado
-                    Box(
-                        modifier = Modifier
-                            .width(46.dp)
-                            .height(5.dp)
-                            .clip(RoundedCornerShape(50))
-                            .background(
-                                Brush.horizontalGradient(
-                                    listOf(
-                                        SyttoColors.PurplePrimary,
-                                        SyttoColors.GoldBright,
-                                        SyttoColors.PurplePrimary
-                                    )
-                                )
-                            )
-                    )
-
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Button(
-                            onClick = { onCommand(SoundbarCommand.MUTE, false) },
-                            shape = CircleShape,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = SyttoColors.SurfaceElevated,
-                                contentColor = SyttoColors.GoldBright
-                            ),
-                            border = BorderStroke(1.5.dp, SyttoColors.GoldMetallic),
-                            contentPadding = PaddingValues(0.dp),
-                            modifier = Modifier.size(66.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.VolumeOff,
-                                contentDescription = "Silenciar barra",
-                                modifier = Modifier.size(28.dp)
-                            )
-                        }
-                        Text(
-                            text = "MUTE",
-                            color = SyttoColors.TextSecondary,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(top = 4.dp)
-                        )
-                    }
-                }
-
-                // FILA 2 (Original): LINE · BT (pulsación larga = Pair) · SOURCE
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    val irOnlyAlpha = if (hasIr) 1f else 0.45f
-
-                    SoundbarPillButton(
-                        label = "LINE",
-                        subtitle = "AUX",
-                        icon = Icons.Rounded.Cable,
+                    Button(
+                        onClick = { onCommand(SoundbarCommand.LINE_IN, false) },
                         enabled = hasIr,
-                        alpha = irOnlyAlpha,
-                        modifier = Modifier.weight(1f),
-                        onClick = { onCommand(SoundbarCommand.LINE_IN, false) }
-                    )
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = SyttoColors.SurfaceElevated,
+                            contentColor = SyttoColors.TextPrimary,
+                            disabledContainerColor = SyttoColors.SurfaceElevated.copy(alpha = 0.45f)
+                        ),
+                        border = BorderStroke(1.2.dp, SyttoColors.PurpleBright.copy(alpha = 0.65f * irOnlyAlpha)),
+                        contentPadding = PaddingValues(0.dp),
+                        modifier = Modifier.size(62.dp)
+                    ) {
+                        Text(
+                            text = "LINE",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
 
+                    // BT con soporte de pulsación larga (3s = emparejar)
                     Surface(
-                        shape = RoundedCornerShape(16.dp),
+                        shape = CircleShape,
                         color = SyttoColors.SurfaceElevated.copy(alpha = irOnlyAlpha),
-                        border = BorderStroke(1.2.dp, SyttoColors.GoldMetallic.copy(alpha = 0.7f * irOnlyAlpha)),
+                        border = BorderStroke(1.4.dp, SyttoColors.GoldMetallic.copy(alpha = 0.8f * irOnlyAlpha)),
                         modifier = Modifier
-                            .weight(1f)
-                            .height(68.dp)
-                            .clip(RoundedCornerShape(16.dp))
+                            .size(62.dp)
+                            .clip(CircleShape)
                             .combinedClickable(
                                 enabled = hasIr,
                                 onClick = { onCommand(SoundbarCommand.BLUETOOTH, false) },
@@ -288,97 +212,79 @@ fun SoundbarRemoteView(
                     ) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                            modifier = Modifier.padding(4.dp)
+                            verticalArrangement = Arrangement.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Bluetooth,
-                                contentDescription = "Bluetooth",
+                                contentDescription = "Bluetooth (mantener 3s para emparejar)",
                                 tint = SyttoColors.GoldBright.copy(alpha = irOnlyAlpha),
-                                modifier = Modifier.size(22.dp)
+                                modifier = Modifier.size(26.dp)
                             )
                             Text(
-                                text = "BT",
-                                color = SyttoColors.TextPrimary.copy(alpha = irOnlyAlpha),
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "Mantén=Pair",
+                                text = "3s=Pair",
                                 color = SyttoColors.GoldMetallic.copy(alpha = 0.9f * irOnlyAlpha),
-                                fontSize = 9.sp
+                                fontSize = 8.sp,
+                                fontWeight = FontWeight.SemiBold
                             )
                         }
                     }
-
-                    SoundbarPillButton(
-                        label = "SOURCE",
-                        subtitle = "Entrada",
-                        icon = Icons.Rounded.Input,
-                        enabled = hasIr,
-                        alpha = irOnlyAlpha,
-                        modifier = Modifier.weight(1f),
-                        onClick = { onCommand(SoundbarCommand.SOURCE, false) }
-                    )
                 }
 
-                // BLOQUE CENTRAL (Réplica del pad táctil de la SC-HTB100: VOL+ / ⏮ ⏯ ⏭ / VOL-)
+                // FILA 3 (Original TAW0012): Rueda circular central (+ arriba, ⏮ ⏯ ⏭ centro, - abajo)
                 Surface(
-                    shape = RoundedCornerShape(42.dp),
+                    shape = CircleShape,
                     color = SyttoColors.ObsidianBg,
-                    border = BorderStroke(1.5.dp, SyttoColors.GoldMetallic.copy(alpha = 0.65f)),
-                    modifier = Modifier.fillMaxWidth()
+                    border = BorderStroke(1.8.dp, SyttoColors.GoldMetallic.copy(alpha = 0.75f)),
+                    modifier = Modifier.size(236.dp)
                 ) {
                     Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.SpaceBetween,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(14.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                            .padding(14.dp)
                     ) {
+                        // Arco superior: + (VOL +)
                         Button(
                             onClick = { onCommand(SoundbarCommand.VOL_UP, false) },
-                            shape = RoundedCornerShape(22.dp),
+                            shape = RoundedCornerShape(24.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = SyttoColors.PurplePrimary,
-                                contentColor = Color.White
+                                contentColor = SyttoColors.GoldBright
                             ),
-                            border = BorderStroke(1.dp, SyttoColors.GoldBright.copy(alpha = 0.55f)),
+                            border = BorderStroke(1.dp, SyttoColors.GoldBright.copy(alpha = 0.6f)),
+                            contentPadding = PaddingValues(0.dp),
                             modifier = Modifier
-                                .fillMaxWidth(0.74f)
-                                .height(60.dp)
+                                .width(116.dp)
+                                .height(50.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Add,
                                 contentDescription = "Subir volumen",
-                                tint = SyttoColors.GoldBright,
-                                modifier = Modifier.size(26.dp)
+                                modifier = Modifier.size(30.dp)
                             )
-                            Spacer(Modifier.width(6.dp))
-                            Text("VOL +", fontSize = 19.sp, fontWeight = FontWeight.Bold)
                         }
 
+                        // Fila central: ⏮ | ⏯ | ⏭
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Button(
                                 onClick = { onCommand(SoundbarCommand.PREV, false) },
-                                shape = RoundedCornerShape(18.dp),
+                                shape = CircleShape,
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = SyttoColors.SurfaceElevated,
                                     contentColor = SyttoColors.PurpleSoft
                                 ),
                                 contentPadding = PaddingValues(0.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(64.dp)
+                                modifier = Modifier.size(56.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.SkipPrevious,
                                     contentDescription = "Pista anterior",
-                                    modifier = Modifier.size(30.dp)
+                                    modifier = Modifier.size(28.dp)
                                 )
                             }
 
@@ -391,7 +297,7 @@ fun SoundbarRemoteView(
                                 ),
                                 border = BorderStroke(2.dp, SyttoColors.GoldMetallic),
                                 contentPadding = PaddingValues(0.dp),
-                                modifier = Modifier.size(76.dp)
+                                modifier = Modifier.size(72.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.PlayArrow,
@@ -402,120 +308,148 @@ fun SoundbarRemoteView(
 
                             Button(
                                 onClick = { onCommand(SoundbarCommand.NEXT, false) },
-                                shape = RoundedCornerShape(18.dp),
+                                shape = CircleShape,
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = SyttoColors.SurfaceElevated,
                                     contentColor = SyttoColors.PurpleSoft
                                 ),
                                 contentPadding = PaddingValues(0.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(64.dp)
+                                modifier = Modifier.size(56.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.SkipNext,
                                     contentDescription = "Pista siguiente",
-                                    modifier = Modifier.size(30.dp)
+                                    modifier = Modifier.size(28.dp)
                                 )
                             }
                         }
 
+                        // Arco inferior: - (VOL -)
                         Button(
                             onClick = { onCommand(SoundbarCommand.VOL_DOWN, false) },
-                            shape = RoundedCornerShape(22.dp),
+                            shape = RoundedCornerShape(24.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = SyttoColors.PurplePrimary,
-                                contentColor = Color.White
+                                contentColor = SyttoColors.GoldBright
                             ),
-                            border = BorderStroke(1.dp, SyttoColors.GoldBright.copy(alpha = 0.55f)),
+                            border = BorderStroke(1.dp, SyttoColors.GoldBright.copy(alpha = 0.6f)),
+                            contentPadding = PaddingValues(0.dp),
                             modifier = Modifier
-                                .fillMaxWidth(0.74f)
-                                .height(60.dp)
+                                .width(116.dp)
+                                .height(50.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Remove,
                                 contentDescription = "Bajar volumen",
-                                tint = SyttoColors.GoldBright,
-                                modifier = Modifier.size(26.dp)
+                                modifier = Modifier.size(30.dp)
                             )
-                            Spacer(Modifier.width(6.dp))
-                            Text("VOL -", fontSize = 19.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
 
-                // FILA INFERIOR: EQ + HDMI ARC + Calibrar IR
+                // FILA 4 (Original TAW0012): EQ (izq) y SOURCE (der)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    val irAlpha = if (hasIr) 1f else 0.45f
                     Button(
                         onClick = { onCommand(SoundbarCommand.EQ, false) },
                         enabled = hasIr,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = CircleShape,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = SyttoColors.SurfaceElevated,
                             contentColor = SyttoColors.GoldBright,
-                            disabledContainerColor = SyttoColors.SurfaceElevated.copy(alpha = 0.4f),
-                            disabledContentColor = SyttoColors.TextSecondary.copy(alpha = 0.5f)
+                            disabledContainerColor = SyttoColors.SurfaceElevated.copy(alpha = 0.45f)
                         ),
-                        border = BorderStroke(1.dp, SyttoColors.GoldMetallic.copy(alpha = 0.6f * irAlpha)),
-                        contentPadding = PaddingValues(horizontal = 8.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(54.dp)
+                        border = BorderStroke(1.2.dp, SyttoColors.GoldMetallic.copy(alpha = 0.7f * irOnlyAlpha)),
+                        contentPadding = PaddingValues(0.dp),
+                        modifier = Modifier.size(62.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.GraphicEq,
-                            contentDescription = "Modo EQ",
-                            modifier = Modifier.size(20.dp)
+                        Text(
+                            text = "EQ",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold
                         )
-                        Spacer(Modifier.width(6.dp))
-                        Text("EQ", fontSize = 15.sp, fontWeight = FontWeight.Bold)
                     }
 
                     Button(
-                        onClick = { onCommand(SoundbarCommand.HDMI_ARC, false) },
+                        onClick = { onCommand(SoundbarCommand.SOURCE, false) },
                         enabled = hasIr,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = CircleShape,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = SyttoColors.SurfaceElevated,
                             contentColor = SyttoColors.PurpleSoft,
-                            disabledContainerColor = SyttoColors.SurfaceElevated.copy(alpha = 0.4f),
-                            disabledContentColor = SyttoColors.TextSecondary.copy(alpha = 0.5f)
+                            disabledContainerColor = SyttoColors.SurfaceElevated.copy(alpha = 0.45f)
                         ),
-                        border = BorderStroke(1.dp, SyttoColors.PurpleBright.copy(alpha = 0.55f * irAlpha)),
-                        contentPadding = PaddingValues(horizontal = 8.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(54.dp)
-                    ) {
-                        Text("HDMI ARC", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    }
-
-                    OutlinedButton(
-                        onClick = onOpenCalibration,
-                        shape = RoundedCornerShape(16.dp),
-                        border = BorderStroke(1.dp, SyttoColors.GoldMetallic.copy(alpha = 0.75f)),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = SyttoColors.GoldBright
-                        ),
-                        contentPadding = PaddingValues(horizontal = 8.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(54.dp)
+                        border = BorderStroke(1.2.dp, SyttoColors.PurpleBright.copy(alpha = 0.65f * irOnlyAlpha)),
+                        contentPadding = PaddingValues(0.dp),
+                        modifier = Modifier.size(62.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Tune,
-                            contentDescription = "Calibrar IR",
-                            modifier = Modifier.size(18.dp)
+                            imageVector = Icons.Rounded.Input,
+                            contentDescription = "Cambiar fuente / entrada",
+                            modifier = Modifier.size(26.dp)
                         )
-                        Spacer(Modifier.width(4.dp))
-                        Text("IR", fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     }
                 }
+
+                // FILA 5 (Original TAW0012): MUTE circular centrado abajo
+                Button(
+                    onClick = { onCommand(SoundbarCommand.MUTE, false) },
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = SyttoColors.GoldSurface,
+                        contentColor = SyttoColors.GoldBright
+                    ),
+                    border = BorderStroke(1.6.dp, SyttoColors.GoldMetallic),
+                    contentPadding = PaddingValues(0.dp),
+                    modifier = Modifier.size(66.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.VolumeOff,
+                        contentDescription = "Silenciar barra",
+                        modifier = Modifier.size(30.dp)
+                    )
+                }
+
+                // Serigrafía inferior estilo mando original
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.padding(top = 2.dp)
+                ) {
+                    Text(
+                        text = "Panasonic",
+                        color = SyttoColors.GoldBright,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 1.sp
+                    )
+                    Text(
+                        text = "THEATER SYSTEM · TAW0012",
+                        color = SyttoColors.TextSecondary,
+                        fontSize = 10.sp,
+                        letterSpacing = 1.8.sp
+                    )
+                }
             }
+        }
+
+        // Botón rápido para abrir el Buscador / Calibrador IR
+        OutlinedButton(
+            onClick = onOpenCalibration,
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, SyttoColors.GoldMetallic.copy(alpha = 0.75f)),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = SyttoColors.GoldBright),
+            modifier = Modifier.fillMaxWidth(0.92f)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Tune,
+                contentDescription = "Buscador y calibrador IR",
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(Modifier.width(8.dp))
+            Text("Buscador y Calibrador IR", fontSize = 13.sp, fontWeight = FontWeight.Bold)
         }
 
         // Guía visual de los colores reales del LED frontal de la SC-HTB100
@@ -547,51 +481,6 @@ fun SoundbarRemoteView(
                     LedDotLabel(SyttoColors.LedStandbyRed, "Standby")
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun SoundbarPillButton(
-    label: String,
-    subtitle: String,
-    icon: ImageVector,
-    enabled: Boolean,
-    alpha: Float,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    Button(
-        onClick = onClick,
-        enabled = enabled,
-        shape = RoundedCornerShape(16.dp),
-        colors = ButtonDefaults.buttonColors(
-            containerColor = SyttoColors.SurfaceElevated,
-            contentColor = SyttoColors.TextPrimary,
-            disabledContainerColor = SyttoColors.SurfaceElevated.copy(alpha = 0.45f),
-            disabledContentColor = SyttoColors.TextSecondary.copy(alpha = 0.45f)
-        ),
-        border = BorderStroke(1.dp, SyttoColors.PurpleBright.copy(alpha = 0.55f * alpha)),
-        contentPadding = PaddingValues(4.dp),
-        modifier = modifier.height(68.dp)
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = SyttoColors.PurpleSoft.copy(alpha = alpha),
-                modifier = Modifier.size(20.dp)
-            )
-            Text(
-                text = label,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = subtitle,
-                color = SyttoColors.TextSecondary.copy(alpha = alpha),
-                fontSize = 9.sp
-            )
         }
     }
 }
